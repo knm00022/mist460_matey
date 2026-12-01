@@ -470,6 +470,18 @@ begin
 	update Room
 	set RoomOccupancyStatus = 'Vacant'
 	where RoomID in (select RoomID from RoomAvailability where ReservationID = @ReservationID);
+
+	-- early check-out: give back the reserved slots that have not ended yet
+	-- so another student can book the room (this must run after the Room update
+	-- above, which finds the room through these slots)
+	declare @Now datetime2 = cast(SYSDATETIMEOFFSET() AT TIME ZONE 'Eastern Standard Time' as datetime2);
+
+	update RoomAvailability
+	set ReservationID = null,
+		RoomReservationAvailabilityStatus = 'Available'
+	where ReservationID = @ReservationID
+		and RoomReservationAvailabilityStatus = 'Reserved'
+		and dateadd(minute, datediff(minute, cast('00:00' as time), EndTime), cast(AvailableDate as datetime2)) > @Now;
 end;
 
 go

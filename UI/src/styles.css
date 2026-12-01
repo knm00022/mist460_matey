@@ -1152,3 +1152,7 @@ button.cell {
     animation-iteration-count: infinite !important;
   }
 }
+
+.results-updated {
+  margin-top: 2px;
+}

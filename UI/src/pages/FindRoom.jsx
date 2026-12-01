@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Switch } from '@base-ui/react/switch'
@@ -13,6 +13,10 @@ import {
 import { SlotGrid, GridLegend } from '../components/SlotGrid'
 import { HoldTray } from '../components/HoldTray'
 import { Spinner } from '../components/Spinner'
+
+// How often the results grid re-checks availability, so slots freed by
+// cancellations or early check-outs show up without searching again.
+const REFRESH_MS = 15_000
 
 function initialForm() {
   const { start, end } = defaultSearchWindow()
@@ -47,6 +51,8 @@ export default function FindRoom() {
   const [searching, setSearching] = useState(false)
   const [busySlotId, setBusySlotId] = useState(null)
   const [working, setWorking] = useState(false)
+  const [updatedAt, setUpdatedAt] = useState(null)
+  const latestRequest = useRef(0)
 
   const now = useNow(1000, Boolean(hold.startedAt))
   const msLeft = hold.startedAt ? hold.startedAt + HOLD_MS - now : HOLD_MS
@@ -54,12 +60,14 @@ export default function FindRoom() {
 
   const update = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }))
 
-  async function runSearch(params = form) {
+  // quiet = background refresh: no spinner and no error toasts.
+  async function runSearch(params = form, { quiet = false } = {}) {
     if (params.end <= params.start) {
-      toast.error('End time must be after start time.')
+      if (!quiet) toast.error('End time must be after start time.')
       return
     }
-    setSearching(true)
+    const requestId = ++latestRequest.current
+    if (!quiet) setSearching(true)
     try {
       const { data } = await api.checkRoomAvailability({
         date: params.date,
@@ -69,16 +77,37 @@ export default function FindRoom() {
         seats: params.seats,
         whiteboard: params.whiteboard,
       })
+      if (requestId !== latestRequest.current) return // a newer search already started
       const columns = []
       for (let t = params.start; t < params.end; t += SLOT_MINUTES) columns.push(t)
       setResults({ date: params.date, columns, rooms: groupByRoom(data) })
+      setUpdatedAt(new Date())
       hold.setSearch(params)
     } catch (e) {
-      toast.error(e.message)
+      if (!quiet) toast.error(e.message)
     } finally {
-      setSearching(false)
+      if (!quiet) setSearching(false)
     }
   }
+
+  // Keep the grid current: refresh the last search every 15 seconds while the
+  // tab is visible, and right away when the student comes back to the tab.
+  const runSearchRef = useRef(runSearch)
+  runSearchRef.current = runSearch
+  useEffect(() => {
+    function refresh() {
+      const last = useReservation.getState().search
+      if (last && document.visibilityState === 'visible') runSearchRef.current(last, { quiet: true })
+    }
+    const id = setInterval(refresh, REFRESH_MS)
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [])
 
   // Re-run the last search after a refresh or when coming back to this page.
   useEffect(() => {
@@ -245,12 +274,19 @@ export default function FindRoom() {
       {results && (
         <section className="card results" aria-busy={searching}>
           <div className="results-header">
-            <h2>
-              {formatDate(results.date, { weekday: 'long', month: 'long', day: 'numeric' })}
-              <span className="muted">
-                {' '}· {results.rooms.length} {results.rooms.length === 1 ? 'room' : 'rooms'}
-              </span>
-            </h2>
+            <div>
+              <h2>
+                {formatDate(results.date, { weekday: 'long', month: 'long', day: 'numeric' })}
+                <span className="muted">
+                  {' '}· {results.rooms.length} {results.rooms.length === 1 ? 'room' : 'rooms'}
+                </span>
+              </h2>
+              {updatedAt && (
+                <p className="muted small results-updated">
+                  Updated {updatedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })} · refreshes automatically
+                </p>
+              )}
+            </div>
             <GridLegend />
           </div>
           {results.rooms.length ? (
