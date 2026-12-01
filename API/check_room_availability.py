@@ -1,4 +1,5 @@
 from get_db_connection import get_db_connection
+from db_errors import fetch_all_rows
 
 def check_room_availability(
         available_date: str | None = None,
@@ -15,7 +16,7 @@ def check_room_availability(
             "procCheckRoomAvailability",
             (available_date, start_time, end_time, floor, seats, whiteboard),
         )
-        rows = cursor.fetchall()
+        rows = fetch_all_rows(cursor)
     finally:
         cursor.close()
         conn.close()

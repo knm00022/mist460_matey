@@ -1,4 +1,7 @@
+from pathlib import Path
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from create_room_availability_between_dates import create_room_availability_between_dates
 from record_event import record_event
 from get_occupancy_status_for_all_rooms import get_occupancy_status_for_all_rooms
@@ -87,3 +90,36 @@ def check_out_endpoint(reservation_id: int):
 @app.get("/get_usage_statistics/")
 def get_usage_statistics_endpoint(start_date: str | None = None, end_date: str | None = None):
     return get_usage_statistics(start_date, end_date)
+
+
+# ---------------------------------------------------------------------------
+# Serve the React UI (built by `npm run build` in the UI folder into API/static)
+# from the same Azure Web App URL. This must stay at the bottom of the file so
+# every API route above is matched first.
+# ---------------------------------------------------------------------------
+STATIC_DIR = (Path(__file__).parent / "static").resolve()
+
+if (STATIC_DIR / "index.html").is_file():
+    app.mount("/assets", StaticFiles(directory=STATIC_DIR / "assets"), name="assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_ui(full_path: str):
+        requested = (STATIC_DIR / full_path).resolve()
+        # Serve real files (favicon, etc.) but never anything outside the static folder.
+        if full_path and requested.is_file() and STATIC_DIR in requested.parents:
+            return FileResponse(requested)
+        # Any other path (/rooms, /reservations/5, ...) is a React route.
+        return FileResponse(STATIC_DIR / "index.html")
+
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+
+BASE_DIR = Path(__file__).resolve().parent
+STATIC_DIR = BASE_DIR / "static"
+
+app.mount("/assets", StaticFiles(directory=STATIC_DIR / "assets"), name="assets")
+
+@app.get("/")
+def serve_index():
+    return FileResponse(STATIC_DIR / "index.html")
