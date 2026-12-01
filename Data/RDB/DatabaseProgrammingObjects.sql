@@ -444,6 +444,12 @@ begin
 	set CheckInDateTime = SYSDATETIMEOFFSET() AT TIME ZONE 'Eastern Standard Time',
 		ReservationStatus = 'CheckedIn'
 	where ReservationID = @ReservationID;
+
+	-- the student is in the room: show the room as Occupied on the
+	-- Room status board (the door sensors can still change it afterwards)
+	update Room
+	set RoomOccupancyStatus = 'Occupied'
+	where RoomID in (select RoomID from RoomAvailability where ReservationID = @ReservationID);
 end;
 
 go
@@ -458,6 +464,12 @@ begin
 	set CheckOutDateTime = SYSDATETIMEOFFSET() AT TIME ZONE 'Eastern Standard Time',
 		ReservationStatus = 'CheckedOut'
 	where ReservationID = @ReservationID;
+
+	-- the student has left, so the room is free: show the room as Vacant on the
+	-- Room status board (the door sensors can still change it afterwards)
+	update Room
+	set RoomOccupancyStatus = 'Vacant'
+	where RoomID in (select RoomID from RoomAvailability where ReservationID = @ReservationID);
 end;
 
 go

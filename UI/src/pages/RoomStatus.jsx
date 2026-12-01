@@ -48,7 +48,7 @@ export default function RoomStatus() {
       <header className="page-header page-header-row">
         <div>
           <h1>Room status</h1>
-          <p className="muted">Live from the room sensors. Refreshes every 30 seconds.</p>
+          <p className="muted">Updated by check-ins, check-outs and the room sensors. Refreshes every 30 seconds.</p>
         </div>
         <div className="status-toolbar">
           {updatedAt && <span className="muted small">Updated {updatedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}</span>}
