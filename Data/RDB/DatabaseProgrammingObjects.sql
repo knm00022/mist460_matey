@@ -282,10 +282,11 @@ begin
 		if @ReservationStatus <> 'Pending'
 			throw 50002, 'Time slots can only be added to a reservation that is still in process of being made.', 1;
 
-		declare @RoomReservationAvailabilityStatus nvarchar(20), @AvailableDate date, @StartTime time;
+		declare @RoomReservationAvailabilityStatus nvarchar(20), @AvailableDate date, @StartTime time, @RoomID int;
 		select @RoomReservationAvailabilityStatus = RoomReservationAvailabilityStatus,
 			@AvailableDate = AvailableDate,
-			@StartTime = StartTime
+			@StartTime = StartTime,
+			@RoomID = RoomID
 		from RoomAvailability with (updlock, holdlock) -- lock the row to prevent another transaction
 		-- from ADDING the same slot to a different reservation at the same time
 		where RoomAvailabilityID = @RoomAvailabilityID;
@@ -295,6 +296,16 @@ begin
 
 		if @RoomReservationAvailabilityStatus <> 'Available'
 			throw 50004, 'This time slot is no longer available. Please search again.', 1;
+
+		-- One room per reservation: every slot already on this reservation must be
+		-- for the same room (and day) as the slot being added
+		if exists (
+			select 1
+			from RoomAvailability
+			where ReservationID = @ReservationID
+				and (RoomID <> @RoomID or AvailableDate <> @AvailableDate)
+		)
+			throw 50007, 'A reservation can only include one room on one day. Confirm or clear your current selection first.', 1;
 
 		-- Requirement 2: a reservation can be at most 2 hours (8 x 15-minute slots)
 		if @TotalTimeReserved + 15 > 120
